@@ -1,27 +1,35 @@
-"""tecnojob en la terminal (sin pagina web).
+"""tecnojob en la terminal: cliente del servidor de sockets (sin pagina web).
 
 Ejecutar desde la carpeta del proyecto (o con el boton Play de VS Code / Spyder):
-    python3 consola.py
+    python3 consola.py                 # servidor en este ordenador
+    python3 consola.py 192.168.1.20    # servidor en otro ordenador (su IP)
+
+Lo ideal es arrancar antes el servidor en otra terminal (python3 servidor.py);
+si no esta en marcha en este ordenador, cliente.py lo arranca en segundo plano.
 
 Menu con tres opciones:
-    1. Consultar: pide un puesto y una ciudad, muestra todo el resultado en la
-       terminal y lo guarda en resultado.json.
-    2. Actualizar los datos de coste de vida (SERPAVI, INE y Numbeo).
+    1. Consultar: envia CONSULTA;puesto;ciudad al servidor, muestra todo el
+       resultado en la terminal y lo guarda en resultado.json.
+    2. Actualizar los datos de coste de vida (envia ACTUALIZAR al servidor).
     3. Salir.
 """
 import json
 import os
+import sys
 
 import pandas as pd
 
-import consulta
+import cliente
 import limpieza
-from consulta import euros
+from consulta import CARPETA, euros
 
 # Para que las tablas de pandas se vean enteras en la terminal
 pd.set_option('display.width', 200)
 pd.set_option('display.max_columns', 20)
 pd.set_option('display.max_colwidth', 45)
+
+# IP del servidor: la que se pase al ejecutar o, si no, este mismo ordenador
+HOST = sys.argv[1] if len(sys.argv) > 1 else 'localhost'
 
 
 def titulo(texto):
@@ -31,48 +39,52 @@ def titulo(texto):
 
 
 def mostrarResultado(r):
-    lugar = r['lugar']
-    titulo(f'{r["puesto"]} en {lugar["nombre"]}')
-    print(f'Provincia de {lugar["provincia"]} · {lugar["ccaa"]} · '
+    """Muestra en la terminal la respuesta JSON que ha enviado el servidor."""
+    titulo(f'{r["puesto"]} en {r["ciudad"]}')
+    print(f'Provincia de {r["provincia"]} · {r["comunidad"]} · '
           f'retención aplicada: {limpieza.RETENCION:.0%}')
     for aviso in r['avisos']:
         print('AVISO:', aviso)
 
     titulo('Resumen')
     print('Ofertas con salario:', len(r['ofertas']))
-    print('Neto / mes:         ', euros(r['neto']), f'({r["origen"]})')
-    print('Alquiler / mes:     ', euros(r['alquiler']), f'(mediana SERPAVI {r["anio"]})')
+    print('Neto / mes:         ', euros(r['neto_mensual']), f'({r["origen_neto"]})')
+    print('Alquiler / mes:     ', euros(r['alquiler_mensual']),
+          f'(mediana SERPAVI {r["anio_alquiler"]})')
     print('Te queda / mes:     ', euros(r['te_queda']))
-    if r['veredicto']:
-        print('>>>', r['veredicto'][1])
+    if r['texto_veredicto']:
+        print('>>>', r['texto_veredicto'])
 
     titulo('Ofertas')
-    if len(r['ofertas']) == 0:
+    ofertas = pd.DataFrame(r['ofertas'])
+    if len(ofertas) == 0:
         print('No hay ofertas de este puesto con salario publicado en la zona.')
         print('Se usa el salario medio del INE como referencia.')
     else:
-        print(r['ofertas'][['Fuente', 'Puesto', 'Empresa', 'Coincide en', 'Bruto anual',
-                            'Neto mensual']].to_string(index=False))
+        print(ofertas[['Fuente', 'Puesto', 'Empresa', 'Coincide en', 'Bruto anual',
+                       'Neto mensual']].to_string(index=False))
         print('\nEnlaces:')
-        for i, enlace in enumerate(r['ofertas']['Enlace']):
+        for i, enlace in enumerate(ofertas['Enlace']):
             print(f'  {i + 1}. {enlace}')
     print(f'\n{r["sin_salario"]} ofertas del puesto descartadas por no publicar salario.')
 
     titulo('Coste de vida')
-    print('SERPAVI (oficial): alquiler mediano de un piso', euros(r['alquiler']), f'({r["anio"]})')
+    print('SERPAVI (oficial): alquiler mediano de un piso', euros(r['alquiler_mensual']),
+          f'({r["anio_alquiler"]})')
     if r['numbeo']:
         print('Numbeo: 1 hab. centro', euros(r['numbeo']['centro']),
               '· 1 hab. afueras', euros(r['numbeo']['afueras']))
     else:
         print('Numbeo: sin datos de esta ciudad.')
-    if r['bruto_ine']:
-        print(f'INE (oficial): salario medio en {lugar["ccaa"]}', euros(r['bruto_ine']), 'brutos/año')
+    if r['salario_bruto_ine']:
+        print(f'INE (oficial): salario medio en {r["comunidad"]}',
+              euros(r['salario_bruto_ine']), 'brutos/año')
 
     titulo('Evolución del alquiler (SERPAVI)')
-    print(r['evolucion'].to_string(index=False))
+    print(pd.DataFrame(r['evolucion_alquiler']).to_string(index=False))
 
     titulo('¿En qué ciudad compensa más? (neto INE - alquiler SERPAVI)')
-    print(r['ranking'].to_string(index=False))
+    print(pd.DataFrame(r['ranking_ciudades']).to_string(index=False))
 
 
 def opcionConsultar():
@@ -83,23 +95,24 @@ def opcionConsultar():
         print('Escribe un puesto y una ciudad.')
         return
 
-    resultado = consulta.hacerConsulta(puesto, ciudad)
-    if resultado['error']:
-        print(resultado['error'])
+    print(f'Enviando la consulta al servidor ({HOST}:{cliente.PUERTO})...')
+    respuesta = cliente.consultar(puesto, ciudad, HOST)
+    if respuesta['error']:
+        print(respuesta['error'])
         return
-    mostrarResultado(resultado)
-    # Guardamos el resultado en JSON (como en la practica de APIs REST)
-    ruta = os.path.join(consulta.CARPETA, 'resultado.json')
+    mostrarResultado(respuesta)
+    # Guardamos la respuesta del servidor en JSON (como en la practica de APIs REST)
+    ruta = os.path.join(CARPETA, 'resultado.json')
     with open(ruta, 'w', encoding='utf-8') as f:
-        f.write(json.dumps(consulta.resultadoJson(resultado), indent=4,
-                           ensure_ascii=False, default=float))
+        f.write(json.dumps(respuesta, indent=4, ensure_ascii=False))
     print('\nResultado guardado en', ruta)
 
 
 def opcionActualizar():
-    # Opcion 2: volver a descargar el coste de vida (SERPAVI, INE y Numbeo)
-    print()
-    for mensaje in consulta.actualizarCosteVida():
+    # Opcion 2: el servidor vuelve a descargar el coste de vida (SERPAVI, INE y Numbeo)
+    print(f'\nPidiendo al servidor ({HOST}:{cliente.PUERTO}) que actualice el coste de vida...')
+    respuesta = cliente.actualizar(HOST)
+    for mensaje in respuesta.get('mensajes', [respuesta.get('error')]):
         print('  ', mensaje)
 
 
@@ -117,10 +130,13 @@ if __name__ == '__main__':
         print('2. Actualizar los datos de coste de vida (SERPAVI, INE y Numbeo)')
         print('3. Salir')
         opcion = input('Elige una opción (1, 2 o 3): ').strip()
-        if opcion == '1':
-            opcionConsultar()
-        elif opcion == '2':
-            opcionActualizar()
-        elif opcion != '3':
-            print('Opción no válida.')
+        try:
+            if opcion == '1':
+                opcionConsultar()
+            elif opcion == '2':
+                opcionActualizar()
+            elif opcion != '3':
+                print('Opción no válida.')
+        except OSError as e:                 # servidor apagado, IP incorrecta, tiempo agotado...
+            print(f'No se ha podido comunicar con el servidor ({e}).')
     print('¡Hasta luego!')

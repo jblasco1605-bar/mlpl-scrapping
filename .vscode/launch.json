@@ -3,6 +3,15 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "tecnojob (servidor)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/servidor.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
             "name": "tecnojob (terminal)",
             "type": "debugpy",
             "request": "launch",

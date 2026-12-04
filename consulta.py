@@ -342,10 +342,23 @@ def hacerConsulta(puesto, ciudad_escrita, avisar=print):
 
 
 def resultadoJson(r):
-    """Resultado de la consulta como diccionario listo para json.dumps (practica de APIs REST)."""
-    return {'puesto': r['puesto'], 'ciudad': r['lugar']['nombre'],
+    """Resultado completo de la consulta como diccionario listo para json.dumps.
+
+    Es lo que el servidor envia por el socket al cliente y lo que se guarda en
+    resultado.json (como en la practica de APIs REST).
+    """
+    if r['error']:
+        return {'error': r['error']}
+    return {'error': None,
+            'puesto': r['puesto'], 'ciudad': r['lugar']['nombre'],
             'provincia': r['lugar']['provincia'], 'comunidad': r['lugar']['ccaa'],
-            'neto_mensual': r['neto'], 'alquiler_mensual': r['alquiler'], 'te_queda': r['te_queda'],
+            'neto_mensual': r['neto'], 'origen_neto': r['origen'],
+            'alquiler_mensual': r['alquiler'], 'anio_alquiler': r['anio'],
+            'te_queda': r['te_queda'], 'porcentaje_alquiler': r['porcentaje'],
             'veredicto': r['veredicto'][0] if r['veredicto'] else None,
+            'texto_veredicto': r['veredicto'][1] if r['veredicto'] else None,
+            'avisos': r['avisos'], 'sin_salario': r['sin_salario'],
+            'numbeo': r['numbeo'], 'salario_bruto_ine': r['bruto_ine'],
             'ofertas': r['ofertas'].to_dict(orient='records'),
+            'evolucion_alquiler': r['evolucion'].to_dict(orient='records'),
             'ranking_ciudades': r['ranking'].to_dict(orient='records')}
