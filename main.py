@@ -55,9 +55,15 @@ with st.expander('Actualizar los datos de coste de vida (SERPAVI, INE y Numbeo)'
                'de un minuto.')
     if st.button('Actualizar ahora'):
         with st.spinner('Actualizando...'):
-            respuesta = cliente.actualizar()
-            for mensaje in respuesta.get('mensajes', [respuesta.get('error')]):
-                st.write(mensaje)
+            try:
+                respuesta = cliente.actualizar()
+            except OSError as e:
+                respuesta = {'error': f'No se ha podido comunicar con el servidor ({e}).'}
+            if respuesta.get('error'):
+                st.error(respuesta['error'])
+            else:
+                for mensaje in respuesta.get('mensajes', []):
+                    st.write(mensaje)
 
 if buscar and (puesto.strip() == '' or ciudad_escrita.strip() == ''):
     st.error('Escribe un puesto y una ciudad.')

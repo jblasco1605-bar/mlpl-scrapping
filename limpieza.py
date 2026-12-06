@@ -142,8 +142,11 @@ def coincidencia_ubicacion(texto_oferta, ciudad, provincia='', ccaa=''):
         return 'ciudad'
     if provincia and provincia != ciudad and any(normalizar_ciudad(p) == provincia for p in partes):
         return 'provincia'
-    if ccaa and any(normalizar_ccaa(p) == ccaa for p in partes):
-        return 'comunidad'
+    if ccaa:
+        # Probamos tambien sin cortar por " y " para no romper nombres como "Castilla y León"
+        trozos_sin_y = [p.strip() for p in re.split(r',|\||;|/', re.sub(r'\(.*?\)', ' ', texto)) if p.strip()]
+        if any(normalizar_ccaa(p) == ccaa for p in partes + trozos_sin_y):
+            return 'comunidad'
     return ''
 
 

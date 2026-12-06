@@ -21,6 +21,7 @@ si falta algun CSV.
 """
 import os
 import sys
+import threading
 
 import pandas as pd
 
@@ -37,6 +38,7 @@ import ticjob            # noqa: E402
 
 DATOS = os.path.join(CARPETA, 'datos')
 COLUMNAS = ticjob.cabecera + ['skills']
+_CANDADO_CSV = threading.Lock()   # evita que dos clientes escriban el mismo CSV a la vez
 
 
 # ---------------------------------------------------------------------------
@@ -145,7 +147,7 @@ def actualizarCosteVida(avisar=print):
 # ---------------------------------------------------------------------------
 def nombreBonito(nombre):
     # "Alicante/Alacant" -> "Alicante" ; "Palmas de Gran Canaria, Las" -> "Las Palmas de Gran Canaria"
-    nombre = nombre.split('/')[0]
+    nombre = nombre.split('/')[0].strip()
     if ', ' in nombre:
         partes = nombre.split(', ')
         nombre = partes[1] + ' ' + partes[0]
@@ -199,12 +201,13 @@ def buscarEnFuente(nombre, funcion, argumentos, fichero_csv):
         ofertas = pd.DataFrame(filas, columns=ticjob.cabecera if nombre == 'Ticjob'
                                else tecnoempleo.cabecera).astype(str)
         # Guardamos las ofertas nuevas en el CSV de la fuente (sin repetir URLs)
-        anteriores = leerCsv(fichero_csv)
-        if anteriores is not None:
-            juntas = pd.concat([ofertas, anteriores]).drop_duplicates('url')
-        else:
-            juntas = ofertas
-        juntas.to_csv(os.path.join(DATOS, fichero_csv), sep=';', index=False, encoding='utf-8-sig')
+        with _CANDADO_CSV:
+            anteriores = leerCsv(fichero_csv)
+            if anteriores is not None:
+                juntas = pd.concat([ofertas, anteriores]).drop_duplicates('url')
+            else:
+                juntas = ofertas
+            juntas.to_csv(os.path.join(DATOS, fichero_csv), sep=';', index=False, encoding='utf-8-sig')
         aviso = None
     except Exception as e:
         ofertas = leerCsv(fichero_csv)
@@ -258,6 +261,8 @@ def compararCiudades(numbeo, muni, prov, salarios_ine):
         neto = limpieza.salario_neto_mensual(salarios_ine[lugar['ccaa']])
         filas.append({'Ciudad': lugar['nombre'], 'Neto INE': round(neto),
                       'Alquiler': round(alquiler), 'Te queda': round(neto - alquiler)})
+    if not filas:
+        return pd.DataFrame(columns=['Ciudad', 'Neto INE', 'Alquiler', 'Te queda'])
     ranking = pd.DataFrame(filas).sort_values('Te queda', ascending=False)
     # Numeramos las ciudades para que salgan ordenadas de mejor a peor
     ranking['Ciudad'] = [f'{i + 1:02d}. {c}' for i, c in enumerate(ranking['Ciudad'])]
