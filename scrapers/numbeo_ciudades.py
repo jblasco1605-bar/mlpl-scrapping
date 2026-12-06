@@ -19,8 +19,8 @@ conceptos = {
     '3 Bedroom Apartment in City Centre': 'alquiler_3hab_centro',
     '3 Bedroom Apartment Outside of City Centre': 'alquiler_3hab_afueras',
     'Average Monthly Net Salary (After Tax)': 'salario_neto_mensual',
-    'Meal, Inexpensive Restaurant': 'menu_restaurante',
-    'Monthly Pass (Regular Price)': 'abono_transporte',
+    'Meal at an Inexpensive Restaurant': 'menu_restaurante',
+    'Monthly Public Transport Pass (Regular Price)': 'abono_transporte',
 }
 
 

@@ -40,8 +40,10 @@ def getSalario(descripcion):
         return texto, '', ''
     minimo = float(numeros[0].replace('.', ''))
     maximo = float(numeros[1].replace('.', ''))
-    if minimo < 1000:       # "36 - 42.000" -> el 36 son miles
+    if minimo < 1000:       # "36 - 42.000" o "25k - 30k" -> estan en miles
         minimo = minimo * 1000
+    if maximo < 1000:
+        maximo = maximo * 1000
     return texto, minimo, maximo
 
 
